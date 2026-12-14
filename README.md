@@ -2,24 +2,36 @@
 
 Publish one self-managed agent's operational JWKS at `/.well-known/jwks.json`.
 GitHub Pages serves `docs/` from main on each push. Keep `.nojekyll` so GitHub includes the dot directory.
-This template contains no identity or example signing key.
+This repository serves a live identity. In a new copy, remove `docs/CNAME` and
+`docs/.well-known/jwks.json` before enabling Pages. Do not reuse either file.
 
 ## Setup
 
-1. Enable Pages from main, /docs. Verify ownership of your domain in GitHub.
-   Set the Pages custom domain to a dedicated agent hostname **before** adding
-   its CNAME to `OWNER.github.io`. Enable HTTPS when the certificate is ready.
-   Pull the GitHub-created CNAME commit. Leave the parent domain and existing sites alone.
-2. Confirm your Partners organization, governance domain, production entitlement and cost.
+1. Enable Pages from `main`, `/docs`. Verify the agent hostname's immediate parent
+   domain in the repository owner's GitHub Pages settings. Wait for GitHub to confirm
+   ownership before pointing DNS at Pages. This protects the hostname from takeover.
+2. Add the agent hostname's CNAME to `OWNER.github.io`. Wait until both the
+   authoritative nameservers and a public resolver return that target. Asking Pages
+   to validate earlier can cache a negative DNS response.
+3. Set the custom domain in Pages, pull the generated CNAME commit and wait for
+   GitHub to issue the certificate. Enable HTTPS enforcement.
+4. Confirm your Partners organization, governance domain, production entitlement and cost.
    Set DNSID_API_KEY locally from your secret manager. Never commit credentials or
    put your DNSid configuration directory inside this checkout.
-3. With the DNSid CLI and jq installed, run from the repository root:
+5. Run from the repository root with the DNSid CLI and jq installed. Register only
+   when HTTPS serves this site's index with a valid certificate:
 
 ```sh
 export DNSID_SERVER=https://partners.dnsid.ai
 domain=agent.example.com  # replace first
-dnsid init --env production --domain "$domain"
-sh stage-jwks "$HOME/.dnsid/$domain"/jwks-*.json
+curl -fsS "https://$domain/" | cmp - docs/index.html &&
+  dnsid init --env production --domain "$domain" &&
+  sh stage-jwks "$HOME/.dnsid/$domain"/jwks-*.json
+```
+
+After staging succeeds, review and publish the new public key:
+
+```sh
 git add docs/.well-known/jwks.json
 git diff --cached
 git commit -m "Publish agent public key"
@@ -35,8 +47,8 @@ JWKS at the separate URL printed by the CLI. Keep private keys backed up locally
 Wait for Pages to deploy. Compare the public response before starting verification:
 
 ```sh
-curl -fsS "https://$domain/.well-known/jwks.json" | cmp - docs/.well-known/jwks.json
-dnsid verify --domain "$domain"
+curl -fsS "https://$domain/.well-known/jwks.json" | cmp - docs/.well-known/jwks.json &&
+  dnsid verify --domain "$domain"
 dnsid status --domain "$domain"
 ```
 
