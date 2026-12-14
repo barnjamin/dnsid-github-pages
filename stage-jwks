@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+if [ "$#" != 1 ]; then
+  echo "Usage: sh stage-jwks /path/to/jwks-AGENT_ID.json" >&2
+  exit 2
+fi
+out=docs/.well-known
+mkdir -p "$out"
+tmp=$(mktemp "$out/.jwks.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+jq -se '
+  select(length == 1) | .[0] |
+  select(keys == ["keys"] and (.keys | type == "array" and length == 1)) |
+  select(.keys[0] |
+    (keys - ["kty","crv","x","y","kid","use","alg","key_ops"] == []) and
+    (.x | test("^[A-Za-z0-9_-]{43}$")) and
+    ((.kty == "OKP" and .crv == "Ed25519" and (has("y") | not)) or
+     (.kty == "EC" and .crv == "P-256" and (.y | test("^[A-Za-z0-9_-]{43}$")))))
+' "$1" > "$tmp" || { echo "Expected one public Ed25519 or P-256 key" >&2; exit 1; }
+mv "$tmp" "$out/jwks.json"
